@@ -1,0 +1,15 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile script
+        run: python3 -m py_compile fix_codex_sidebar_projects.py
+      - name: Help output
+        run: python3 fix_codex_sidebar_projects.py --help
