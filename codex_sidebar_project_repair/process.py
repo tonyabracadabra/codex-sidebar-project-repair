@@ -7,7 +7,8 @@ import sys
 
 
 def looks_like_codex_running() -> bool:
-    if sys.platform == "win32":
+    platform_name = str(sys.platform)
+    if platform_name == "win32":
         return _looks_like_codex_running_windows()
     return _looks_like_codex_running_posix()
 

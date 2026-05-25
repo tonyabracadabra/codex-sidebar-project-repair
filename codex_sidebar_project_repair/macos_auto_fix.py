@@ -75,16 +75,23 @@ def _launch_agent_path() -> Path:
 
 
 def _bootout(plist_path: Path) -> None:
-    target = f"gui/{os.getuid()}/{LABEL}"
+    target = f"gui/{_uid()}/{LABEL}"
     subprocess.run(["launchctl", "bootout", target], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(["launchctl", "unload", str(plist_path)], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _bootstrap(plist_path: Path) -> bool:
-    domain = f"gui/{os.getuid()}"
+    domain = f"gui/{_uid()}"
     result = subprocess.run(["launchctl", "bootstrap", domain, str(plist_path)], check=False)
     if result.returncode == 0:
         subprocess.run(["launchctl", "enable", f"{domain}/{LABEL}"], check=False)
         return True
     result = subprocess.run(["launchctl", "load", "-w", str(plist_path)], check=False)
     return result.returncode == 0
+
+
+def _uid() -> int:
+    getuid = getattr(os, "getuid", None)
+    if not callable(getuid):
+        raise RuntimeError("macOS LaunchAgent installation requires os.getuid()")
+    return int(getuid())
