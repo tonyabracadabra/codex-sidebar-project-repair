@@ -19,7 +19,7 @@ from pathlib import Path
 from .asar_archive import AsarHeader, iter_file_paths, read_header, read_header_hash, read_packed_file, rewrite_archive
 
 PATCH_MARKER = "__codexSidebarProjectRepair"
-PATCH_VERSION = "0.3.1"
+PATCH_VERSION = "0.3.2"
 MAIN_FILE_PREFIX = ".vite/build/main-"
 MAIN_FILE_SUFFIX = ".js"
 STATE_CONSTRUCTOR_NEEDLE = "this.filePath=e,this.state=br(this.filePath),this.persistDebounced="
@@ -77,6 +77,15 @@ def install_app_patch(asar_path: Path, codex_home: Path) -> AppPatchResult:
     main_file, main_source = _find_main_file(asar_path, parsed)
     if PATCH_MARKER in main_source:
         info_backup_path, integrity_updated = _ensure_macos_asar_integrity(asar_path, codex_home)
+        latest_backup = _latest_backup(codex_home, asar_path)
+        if latest_backup is not None:
+            _write_patch_manifest(
+                codex_home,
+                asar_path,
+                latest_backup,
+                info_backup_path or _latest_info_plist_backup(codex_home, asar_path),
+                main_file,
+            )
         return AppPatchResult(
             asar_path=asar_path,
             backup_path=None,
