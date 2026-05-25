@@ -10,6 +10,7 @@ from codex_sidebar_project_repair.app_patch import (
     HELPER_INSERT_NEEDLE,
     PATCH_MARKER,
     STATE_CONSTRUCTOR_NEEDLE,
+    _upgrade_patched_main_source,
     install_app_patch,
     uninstall_app_patch,
 )
@@ -38,6 +39,17 @@ class AppPatchTests(unittest.TestCase):
 
             self.assertTrue(restore.was_patched)
             self.assertEqual(self._read_main(asar_path, main_file), source)
+
+    def test_upgrade_existing_patch_switches_to_recent_first_helper(self) -> None:
+        old_source = (
+            "function __codexSidebarProjectRepair(statePath,state){return state}\n"
+            f"{HELPER_INSERT_NEEDLE}constructor(){{}}"
+        )
+
+        upgraded = _upgrade_patched_main_source(old_source)
+
+        self.assertIn("roots=dedupe([...discovered,...oldRoots])", upgraded)
+        self.assertNotIn("function __codexSidebarProjectRepair(statePath,state){return state}", upgraded)
 
     @staticmethod
     def _read_main(asar_path: Path, main_file: str) -> str:

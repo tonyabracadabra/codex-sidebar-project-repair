@@ -265,12 +265,16 @@ def print_plan(plan: RepairPlan, *, apply: bool) -> None:
                 print(f"  {path}")
     else:
         print("No missing sidebar roots found.")
+    if plan.roots_changed and not plan.added_roots:
+        print("Will reorder sidebar roots.")
     print()
 
     if plan.added_order:
         print(f"Will add {len(plan.added_order)} paths to project order.")
     else:
         print("No missing project-order paths found.")
+    if plan.order_changed and not plan.added_order:
+        print("Will reorder project order.")
 
     print()
     if plan.added_thread_workspace_root_hints or plan.changed_thread_workspace_root_hints:

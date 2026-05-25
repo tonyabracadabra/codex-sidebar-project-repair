@@ -100,7 +100,7 @@ python3 -m codex_sidebar_project_repair --apply --allow-running
 
 Then restart Codex Desktop once. The patch backs up `app.asar` under
 `~/.codex/app-patch-backups/` and makes Codex rebuild missing project roots from
-local thread history during app startup.
+local thread history during app startup, sorted newest-thread-first.
 
 Undo the app patch:
 

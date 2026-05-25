@@ -79,6 +79,8 @@ class RepairPlan:
     new_thread_workspace_root_hints: dict[str, str]
     added_roots: list[str]
     added_order: list[str]
+    roots_changed: bool
+    order_changed: bool
     added_thread_workspace_root_hints: dict[str, str]
     changed_thread_workspace_root_hints: dict[str, str]
     active_roots_changed: bool
@@ -96,6 +98,8 @@ class RepairPlan:
         return bool(
             self.added_roots
             or self.added_order
+            or self.roots_changed
+            or self.order_changed
             or self.hints_changed
             or self.active_roots_changed
             or self.shadow_state_needs_update
@@ -403,6 +407,8 @@ def build_repair_plan(options: RepairOptions) -> RepairPlan:
         new_thread_workspace_root_hints=new_hints,
         added_roots=[path for path in new_roots if path not in existing_roots],
         added_order=[path for path in new_order if path not in existing_order],
+        roots_changed=new_roots != existing_roots,
+        order_changed=new_order != existing_order,
         added_thread_workspace_root_hints=added_hints,
         changed_thread_workspace_root_hints=changed_hints,
         active_roots_changed=new_active_roots != active_roots,

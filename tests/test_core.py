@@ -77,6 +77,40 @@ class RepairCoreTests(unittest.TestCase):
 
             self.assertEqual(plan.new_roots, [str(new_project), str(old_project)])
             self.assertEqual(plan.new_order, [str(new_project), str(old_project)])
+            self.assertTrue(plan.roots_changed)
+            self.assertTrue(plan.order_changed)
+
+    def test_recent_first_can_reorder_without_adding_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            old_project = root / "old"
+            new_project = root / "new"
+            old_project.mkdir()
+            new_project.mkdir()
+            state_path = root / ".codex-global-state.json"
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "electron-saved-workspace-roots": [str(old_project), str(new_project)],
+                        "project-order": [str(old_project), str(new_project)],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            db_path = root / "state_1.sqlite"
+            self._create_threads_db(
+                db_path,
+                [("thread-old", str(old_project), 0, 100), ("thread-new", str(new_project), 0, 900)],
+            )
+
+            plan = build_repair_plan(RepairOptions(codex_home=root, state_db=db_path, order="recent-first"))
+
+            self.assertEqual(plan.added_roots, [])
+            self.assertEqual(plan.new_roots, [str(new_project), str(old_project)])
+            self.assertTrue(plan.has_changes)
+            apply_repair_plan(plan)
+            updated = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(updated["electron-saved-workspace-roots"], [str(new_project), str(old_project)])
 
     def test_nested_root_hints_choose_most_specific_root(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
