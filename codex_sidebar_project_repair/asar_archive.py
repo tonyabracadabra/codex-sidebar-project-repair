@@ -43,6 +43,19 @@ def read_header(path: Path) -> AsarHeader:
     return AsarHeader(header=header, content_start=content_start)
 
 
+def read_header_hash(path: Path) -> str:
+    """Return Electron's ASAR integrity hash: SHA-256 of the raw header JSON."""
+    with path.open("rb") as handle:
+        prefix = handle.read(_HEADER_PREFIX_SIZE)
+        if len(prefix) != _HEADER_PREFIX_SIZE:
+            raise ValueError(f"Invalid ASAR header in {path}")
+        first, _pickle_size, _json_with_size, json_size = struct.unpack("<IIII", prefix)
+        if first != 4 or json_size <= 0:
+            raise ValueError(f"Unsupported ASAR header in {path}")
+        raw_header = handle.read(json_size)
+    return hashlib.sha256(raw_header).hexdigest()
+
+
 def iter_file_paths(header: dict[str, Any]) -> Iterator[str]:
     yield from _iter_file_paths(header, "")
 

@@ -46,8 +46,10 @@ The optional `--install-app-patch` mode does patch Codex Desktop's `app.asar`.
 It makes Codex rebuild missing sidebar roots from the same local thread database
 when the app starts. It is reversible and backs up `app.asar`, but app updates
 can overwrite it. On macOS, modifying `app.asar` invalidates the original code
-signature; machines without quarantine normally still launch it, and
-`--uninstall-app-patch` restores the signed backup if needed.
+signature. The tool updates Electron's ASAR integrity metadata so the patched
+app can load, but `codesign --verify` will still report the bundle as modified.
+Machines without quarantine normally still launch it, and `--uninstall-app-patch`
+restores the signed backup if needed.
 
 ## Repo structure
 

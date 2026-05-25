@@ -209,6 +209,8 @@ def handle_app_patch(args: argparse.Namespace) -> int:
             return 0
         print(f"Restored Codex app.asar: {restore_result.asar_path}")
         print(f"Restored from backup: {restore_result.restored_from}")
+        if restore_result.info_plist_restored_from is not None:
+            print(f"Restored Info.plist from backup: {restore_result.info_plist_restored_from}")
         print("Restart Codex Desktop to use the restored app bundle.")
         return 0
 
@@ -219,6 +221,10 @@ def handle_app_patch(args: argparse.Namespace) -> int:
     print(f"Patched Codex app.asar: {install_result.asar_path}")
     print(f"Patched bundle file: {install_result.main_file}")
     print(f"Backup: {install_result.backup_path}")
+    if install_result.info_plist_backup_path is not None:
+        print(f"Info.plist backup: {install_result.info_plist_backup_path}")
+    if install_result.integrity_updated:
+        print("Updated Electron ASAR integrity metadata for the patched app.")
     print("Note: app patching modifies the app bundle; use --uninstall-app-patch if launch/signature checks fail.")
     print("Restart Codex Desktop once. After restart, the sidebar roots are rebuilt at app startup without cron.")
     return 0
