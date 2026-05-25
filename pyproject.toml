@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-sidebar-project-repair"
+version = "0.2.0"
+description = "Recover missing Codex Desktop Projects sidebar entries from local thread history."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "tonyabracadabra" }]
+keywords = ["codex", "codex-desktop", "macos", "windows", "repair"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/tonyabracadabra/codex-sidebar-project-repair"
+Issues = "https://github.com/tonyabracadabra/codex-sidebar-project-repair/issues"
+
+[project.scripts]
+codex-sidebar-repair = "codex_sidebar_project_repair.cli:main"
+
+[tool.setuptools]
+packages = ["codex_sidebar_project_repair"]
+
+[project.optional-dependencies]
+dev = ["mypy>=1.10"]
+
+[tool.setuptools.package-data]
+codex_sidebar_project_repair = ["py.typed"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+pretty = true
+files = ["codex_sidebar_project_repair", "tests"]

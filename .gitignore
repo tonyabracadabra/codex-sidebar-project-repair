@@ -7,3 +7,7 @@ __pycache__/
 *.bak-*
 .coverage
 .pytest_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/

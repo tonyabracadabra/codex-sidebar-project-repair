@@ -5,11 +5,26 @@ on:
   pull_request:
 
 jobs:
-  smoke:
-    runs-on: macos-latest
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compile script
-        run: python3 -m py_compile fix_codex_sidebar_projects.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile package
+        run: python -m compileall -q codex_sidebar_project_repair fix_codex_sidebar_projects.py tests
+      - name: Install dev package
+        run: python -m pip install -e ".[dev]"
       - name: Help output
-        run: python3 fix_codex_sidebar_projects.py --help
+        run: python -m codex_sidebar_project_repair --help
+      - name: Console script output
+        run: codex-sidebar-repair --version
+      - name: Unit and E2E tests
+        run: python -m unittest discover -s tests
+      - name: Type check
+        run: python -m mypy

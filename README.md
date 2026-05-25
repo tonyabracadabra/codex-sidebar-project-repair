@@ -1,94 +1,173 @@
 # Codex Sidebar Project Repair
 
-Projects disappeared from the Codex Desktop sidebar? This tool rebuilds the local
-`Projects` list from Codex's own local thread history.
+Recover missing Codex Desktop `Projects` sidebar entries from local thread history.
 
-It is designed for the annoying failure mode where your chats and local project
-history still exist under `~/.codex`, but the left sidebar only shows a few
-projects, or none at all, after a login change, app restart, update, or local
+This utility is for the failure mode where Codex Desktop still has your local
+thread history under `~/.codex`, but the left sidebar suddenly shows only a few
+projects, or no projects, after a login change, restart, app update, or local
 state refresh.
 
-## Why this exists
+## Status
 
-Codex Desktop keeps sidebar/project UI state locally. In the normal happy path,
-that is invisible. In the broken path, the sidebar's saved workspace-root list can
-lag behind the thread database that still contains your real project paths.
-
-This script does not patch Codex.app. Instead, it safely repairs the local state
-file that feeds the sidebar:
-
-- reads `~/.codex/state_*.sqlite` for thread `cwd` history
-- merges missing real folders into `~/.codex/.codex-global-state.json`
-- keeps the existing sidebar order by default
-- skips projectless/generated threads by default
-- creates a timestamped backup before every write
-- supports an optional macOS LaunchAgent for self-healing
-
-Related public context:
-
-- OpenAI's Codex docs describe projects and conversation history as living in the left sidebar: https://academy.openai.com/home/clubs/work-users-ynjqu/resources/codex-keeps-your-projects-and-conversation-history-in-the-left-sidebar
-- Public reports in `openai/codex` describe local history existing in SQLite while sidebar search/projects are empty, for example https://github.com/openai/codex/issues/19290 and https://github.com/openai/codex/issues/19873
+- macOS: implemented and verified by the maintainer.
+- Windows: implemented with Task Scheduler support, covered by CI smoke/unit tests, but not yet verified by the maintainer against a real Windows Codex Desktop install.
+- Linux: manual dry-run/apply should work if Codex uses the same `~/.codex` layout; auto-fix installer is not implemented.
 
 This is an unofficial third-party utility and is not affiliated with OpenAI.
 
-## Quick start
+## What it does
 
-Download the script:
+Codex Desktop keeps local sidebar state separately from its local thread
+database. When sidebar state loses project roots, the thread database can still
+contain the real project folders in each thread's `cwd` field.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/tonyabracadabra/codex-sidebar-project-repair/main/fix_codex_sidebar_projects.py \
-  -o /tmp/fix_codex_sidebar_projects.py
-chmod +x /tmp/fix_codex_sidebar_projects.py
+This tool:
+
+- reads Codex's local `state_*.sqlite` thread database
+- finds real project folders from historical thread `cwd` values
+- merges missing folders into `.codex-global-state.json`
+- preserves existing sidebar order by default
+- skips noisy projectless/generated threads by default
+- skips the home directory by default to avoid fake mega-projects
+- creates a timestamped backup before every write
+- optionally installs a platform-native self-healing task
+
+This tool does not:
+
+- patch `Codex.app`, `app.asar`, or application bundles
+- bypass app signatures or auto-updates
+- upload data or require network access at runtime
+- print or inspect thread contents
+
+## Repo structure
+
+The source is intentionally not one giant script:
+
+```text
+codex_sidebar_project_repair/
+  cli.py              # argument parsing, output, UX
+  core.py             # shared repair algorithm, platform-neutral
+  process.py          # Codex-running detection
+  auto_fix.py         # shared auto-fix dispatch and command building
+  macos_auto_fix.py   # macOS LaunchAgent install/uninstall
+  windows_auto_fix.py # Windows Task Scheduler install/uninstall
+  __main__.py         # python -m entrypoint
+fix_codex_sidebar_projects.py # tiny compatibility wrapper
 ```
 
-Run a dry run first. This changes nothing:
+macOS and Windows behavior lives in separate files. The actual repair logic is
+shared and DRY.
+
+## Quick start: macOS verified
+
+Clone and run a dry run first. Dry run changes nothing.
 
 ```bash
-python3 /tmp/fix_codex_sidebar_projects.py
+git clone https://github.com/tonyabracadabra/codex-sidebar-project-repair.git
+cd codex-sidebar-project-repair
+python3 -m codex_sidebar_project_repair
 ```
 
 If the output looks right, quit Codex Desktop and apply the repair:
 
 ```bash
-python3 /tmp/fix_codex_sidebar_projects.py --apply
+python3 -m codex_sidebar_project_repair --apply
 ```
 
-Reopen Codex Desktop. Your missing local projects should be back in the sidebar.
+Reopen Codex Desktop. Missing local projects should be back in the sidebar.
 
-## Best UX: install self-healing mode
-
-If this has happened more than once, install the LaunchAgent:
+Optional: install self-healing mode:
 
 ```bash
-python3 /tmp/fix_codex_sidebar_projects.py --install-auto-fix
+python3 -m codex_sidebar_project_repair --install-auto-fix
 ```
 
-That copies the script to:
-
-```text
-~/.codex/scripts/fix_codex_sidebar_projects.py
-```
-
-and installs:
+On macOS this installs a LaunchAgent at:
 
 ```text
 ~/Library/LaunchAgents/com.local.codex-sidebar-project-repair.plist
 ```
 
-The LaunchAgent runs at login, watches the Codex global state file, and checks
-periodically. It uses safe defaults:
+It runs at login, watches Codex's global state file, and checks periodically
+with a 5-minute fallback interval by default. It uses safe automation defaults:
 
-```bash
+```text
 --apply --skip-if-running --quiet
 ```
 
-That means it will not race Codex while Codex Desktop appears to be running. It
-self-heals after Codex quits, at login, or on the next scheduled check.
+That means it will not write while Codex Desktop appears to be running.
 
-Uninstall it with:
+Uninstall:
 
 ```bash
-~/.codex/scripts/fix_codex_sidebar_projects.py --uninstall-auto-fix
+python3 -m codex_sidebar_project_repair --uninstall-auto-fix
+```
+
+## Quick start: Windows implemented, not maintainer-verified
+
+Windows support is implemented for the standard Codex home location:
+
+```text
+C:\Users\you\.codex
+```
+
+Run a dry run from PowerShell or Windows Terminal:
+
+```powershell
+git clone https://github.com/tonyabracadabra/codex-sidebar-project-repair.git
+cd codex-sidebar-project-repair
+py -m codex_sidebar_project_repair
+```
+
+If the output looks right, quit Codex Desktop and apply:
+
+```powershell
+py -m codex_sidebar_project_repair --apply
+```
+
+Optional: install self-healing mode with Windows Task Scheduler:
+
+```powershell
+py -m codex_sidebar_project_repair --install-auto-fix
+```
+
+This creates two scheduled tasks:
+
+```text
+Codex Sidebar Project Repair
+Codex Sidebar Project Repair Logon
+```
+
+Uninstall:
+
+```powershell
+py -m codex_sidebar_project_repair --uninstall-auto-fix
+```
+
+Important: Windows support is engineered and CI-smoke-tested, but it has not yet
+been verified by the maintainer on a real Windows Codex Desktop install. Please
+run dry-run first and open an issue with the output if anything looks off.
+
+## Install as a command
+
+You can also install directly from GitHub:
+
+```bash
+python3 -m pip install --user git+https://github.com/tonyabracadabra/codex-sidebar-project-repair.git
+codex-sidebar-repair
+```
+
+On Windows:
+
+```powershell
+py -m pip install --user git+https://github.com/tonyabracadabra/codex-sidebar-project-repair.git
+py -m codex_sidebar_project_repair
+```
+
+If your shell cannot find `codex-sidebar-repair`, use the module form:
+
+```bash
+python3 -m codex_sidebar_project_repair
 ```
 
 ## Example dry-run output
@@ -106,9 +185,10 @@ Current state
   active roots:  1
 
 Discovered
-  thread cwd candidates: 11
+  thread cwd candidates: 10
   config project candidates: 0
   skipped projectless cwd: 7
+  skipped home cwd: 1
   skipped missing cwd: 0
 
 Will add to sidebar roots
@@ -123,121 +203,126 @@ Dry-run only. Re-run with --apply after quitting Codex Desktop to write changes.
 
 ```bash
 # Dry run only. No files are changed.
-python3 fix_codex_sidebar_projects.py
+python3 -m codex_sidebar_project_repair
 
 # Apply after quitting Codex Desktop.
-python3 fix_codex_sidebar_projects.py --apply
+python3 -m codex_sidebar_project_repair --apply
 
 # Put newest projects first instead of preserving existing sidebar order.
-python3 fix_codex_sidebar_projects.py --order recent-first --apply
+python3 -m codex_sidebar_project_repair --order recent-first --apply
 
 # Also include [projects.*] entries from ~/.codex/config.toml.
-python3 fix_codex_sidebar_projects.py --include-config-projects --apply
+python3 -m codex_sidebar_project_repair --include-config-projects --apply
 
 # Include missing folders that no longer exist on disk.
-python3 fix_codex_sidebar_projects.py --include-missing --apply
+python3 -m codex_sidebar_project_repair --include-missing --apply
 
-# Install self-healing mode on macOS.
-python3 fix_codex_sidebar_projects.py --install-auto-fix
+# Include your home directory if Codex has threads rooted there.
+python3 -m codex_sidebar_project_repair --include-home --apply
 
-# Uninstall self-healing mode.
-python3 fix_codex_sidebar_projects.py --uninstall-auto-fix
+# Install platform-native self-healing.
+python3 -m codex_sidebar_project_repair --install-auto-fix
+
+# Uninstall platform-native self-healing.
+python3 -m codex_sidebar_project_repair --uninstall-auto-fix
 ```
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--apply` | Write changes. Without this, the script is dry-run only. |
+| `--apply` | Write changes. Without this, the tool is dry-run only. |
 | `--codex-home PATH` | Use a custom Codex home instead of `~/.codex` or `CODEX_HOME`. |
 | `--state-db PATH` | Use a specific `state_*.sqlite` file. |
 | `--include-archived` | Include paths that only appear in archived threads. |
 | `--include-projectless` | Include Codex projectless/generated thread directories. Off by default. |
+| `--include-home` | Include your home directory if it appears as a thread cwd. Off by default. |
 | `--include-config-projects` | Also include `[projects.*]` entries from `config.toml`. |
 | `--include-missing` | Keep paths even if the folder no longer exists on disk. |
 | `--order existing-first` | Preserve existing sidebar order, then append recovered projects. Default. |
 | `--order recent-first` | Put most recently active recovered projects first. |
 | `--limit N` | Add at most `N` discovered thread cwd paths. |
 | `--allow-running` | Allow writes while Codex appears to be running. Not recommended. |
-| `--skip-if-running` | Exit successfully instead of failing if Codex is running. Useful for automation. |
+| `--skip-if-running` | Exit successfully instead of failing if Codex is running. Used by auto-fix. |
 | `--quiet` | Print only errors or apply results. |
-| `--install-auto-fix` | Install the macOS LaunchAgent self-healing mode. |
-| `--uninstall-auto-fix` | Remove the LaunchAgent. |
-| `--launch-agent-interval SECONDS` | Change the LaunchAgent check interval. Default is 900 seconds. |
+| `--install-auto-fix` | Install macOS LaunchAgent or Windows scheduled tasks. |
+| `--uninstall-auto-fix` | Remove the platform-native self-healing task. |
+| `--auto-fix-interval SECONDS` | Change the self-healing check interval. Default is 300 seconds. |
 
-## Safety model
+## Safety and recovery
 
-- Dry-run is the default.
-- The script only reads local Codex files unless `--apply` is passed.
-- Every apply creates a backup named like `.codex-global-state.json.bak-YYYYMMDD-HHMMSS`.
-- It does not modify `Codex.app`, `app.asar`, app signatures, or auto-update files.
-- It does not require network access.
-- It does not upload or print thread contents.
-- It only uses Python standard-library modules.
+Every apply creates a backup named like:
 
-## Restore from backup
+```text
+.codex-global-state.json.bak-YYYYMMDD-HHMMSS
+```
 
-If you want to undo a write, quit Codex Desktop and copy the backup back:
+To undo a write, quit Codex Desktop and restore the backup:
 
 ```bash
 cp ~/.codex/.codex-global-state.json.bak-YYYYMMDD-HHMMSS ~/.codex/.codex-global-state.json
 ```
 
+Windows PowerShell equivalent:
+
+```powershell
+Copy-Item "$env:USERPROFILE\.codex\.codex-global-state.json.bak-YYYYMMDD-HHMMSS" "$env:USERPROFILE\.codex\.codex-global-state.json"
+```
+
 Then reopen Codex Desktop.
 
-## FAQ
+## AI agent instructions
 
-### Does this permanently fix Codex?
+If an AI coding agent is using this repo, follow this sequence:
 
-It permanently installs a local self-healing repair if you use
-`--install-auto-fix`. It does not change Codex's source code, so an upstream
-Codex fix is still the real long-term solution.
+1. Never patch Codex Desktop application files.
+2. Run `python -m codex_sidebar_project_repair` first and inspect the dry-run.
+3. Tell the user exactly which paths would be added.
+4. Ask the user to quit Codex Desktop before applying.
+5. Run `python -m codex_sidebar_project_repair --apply` only after dry-run looks correct.
+6. Use `--install-auto-fix` only when the user wants ongoing self-healing.
+7. Mention that macOS is verified and Windows is implemented but not maintainer-verified.
 
-### Does it require cron?
-
-No. On macOS, the best user experience is LaunchAgent, not cron. LaunchAgent can
-run at login, watch local files, write logs, and run in the user session.
-
-### Does it work on any macOS?
-
-It should work on any modern macOS where Python 3 is available and Codex Desktop
-uses the standard `~/.codex` layout. The LaunchAgent feature is macOS-only.
-
-### Why not patch Codex.app directly?
+## Why not patch Codex.app directly?
 
 Patching the app bundle can break code signing and can be overwritten by app
-updates. Repairing local state is smaller, safer, and easier for friends or team
-members to reuse.
-
-### Why skip projectless threads?
-
-Projectless/generated threads can point at generic or temporary directories. The
-default behavior tries to recover real project folders without polluting the
-sidebar. You can opt in with `--include-projectless`.
+updates. Repairing local state is safer, smaller, reversible, and easier for
+friends or teammates to reuse.
 
 ## Troubleshooting
 
-If the script finds nothing:
+If dry-run finds nothing, try optional sources/filters:
 
 ```bash
-python3 fix_codex_sidebar_projects.py --include-config-projects
-python3 fix_codex_sidebar_projects.py --include-archived
-python3 fix_codex_sidebar_projects.py --include-projectless
+python3 -m codex_sidebar_project_repair --include-config-projects
+python3 -m codex_sidebar_project_repair --include-archived
+python3 -m codex_sidebar_project_repair --include-projectless
+python3 -m codex_sidebar_project_repair --include-home
 ```
 
-If Codex is open during apply, the script normally refuses to write. Quit Codex
+If Codex is open during apply, the tool normally refuses to write. Quit Codex
 Desktop and run the command again.
 
-Self-healing logs live here:
+macOS self-healing logs live here:
 
 ```text
 ~/Library/Logs/codex-sidebar-project-repair.log
 ~/Library/Logs/codex-sidebar-project-repair.err.log
 ```
 
+## Public context
+
+OpenAI's Codex docs describe projects and conversation history as living in the
+left sidebar. Public `openai/codex` reports also describe local history existing
+in SQLite while sidebar search/projects are empty, for example:
+
+- https://github.com/openai/codex/issues/19290
+- https://github.com/openai/codex/issues/19873
+
 ## Development
 
 ```bash
-python3 -m py_compile fix_codex_sidebar_projects.py
-python3 fix_codex_sidebar_projects.py --help
+python3 -m compileall -q codex_sidebar_project_repair fix_codex_sidebar_projects.py
+python3 -m unittest discover -s tests
+python3 -m codex_sidebar_project_repair --help
 ```
