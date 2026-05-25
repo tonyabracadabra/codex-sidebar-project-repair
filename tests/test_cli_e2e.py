@@ -46,8 +46,10 @@ class CliE2ETests(unittest.TestCase):
             )
             self.assertEqual(apply.returncode, 0, apply.stderr)
             self.assertIn("Updated", apply.stdout)
+            self.assertIn("Mirrored", apply.stdout)
             self.assertEqual(self._roots(root), [str(existing), str(recovered)])
             self.assertTrue(list(root.glob(".codex-global-state.json.bak-*")))
+            self.assertTrue((root / ".codex-global-state.json.bak").exists())
 
     def test_wrapper_entrypoint(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

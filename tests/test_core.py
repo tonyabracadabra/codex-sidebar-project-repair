@@ -50,6 +50,9 @@ class RepairCoreTests(unittest.TestCase):
             self.assertTrue(backup_path and backup_path.exists())
             updated = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(updated["electron-saved-workspace-roots"], [str(project_a), str(project_b)])
+            self.assertEqual(updated["thread-workspace-root-hints"]["thread-b"], str(project_b))
+            shadow = json.loads((root / ".codex-global-state.json.bak").read_text(encoding="utf-8"))
+            self.assertEqual(shadow, updated)
 
     def test_recent_first_order(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -74,6 +77,28 @@ class RepairCoreTests(unittest.TestCase):
 
             self.assertEqual(plan.new_roots, [str(new_project), str(old_project)])
             self.assertEqual(plan.new_order, [str(new_project), str(old_project)])
+
+    def test_nested_root_hints_choose_most_specific_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            parent = root / "repo"
+            child = parent / "apps" / "ops"
+            child.mkdir(parents=True)
+            (root / ".codex-global-state.json").write_text(
+                json.dumps(
+                    {
+                        "electron-saved-workspace-roots": [str(parent), str(child)],
+                        "project-order": [str(parent), str(child)],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            db_path = root / "state_1.sqlite"
+            self._create_threads_db(db_path, [("thread-child", str(child), 0, 900)])
+
+            plan = build_repair_plan(RepairOptions(codex_home=root, state_db=db_path))
+
+            self.assertEqual(plan.new_thread_workspace_root_hints["thread-child"], str(child))
 
     def test_config_projects_can_be_included(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

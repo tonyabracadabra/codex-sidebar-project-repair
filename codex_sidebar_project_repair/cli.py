@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 from . import __version__
+from .app_patch import default_app_asar_path, install_app_patch, uninstall_app_patch
 from .auto_fix import install_auto_fix, uninstall_auto_fix
 from .core import RepairOptions, RepairPlan, apply_repair_plan, build_repair_plan, fmt_ts
 from .process import looks_like_codex_running
@@ -29,6 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
 
   Install platform-native self-healing:
     python -m codex_sidebar_project_repair --install-auto-fix
+
+  Install the no-cron Codex app startup patch:
+    python -m codex_sidebar_project_repair --install-app-patch
 
   Keep noisy cwd values if you really want them:
     python -m codex_sidebar_project_repair --include-projectless --include-home
@@ -120,6 +124,21 @@ def build_parser() -> argparse.ArgumentParser:
         default=300,
         help="Self-healing check interval in seconds. Windows rounds down to whole minutes.",
     )
+    parser.add_argument(
+        "--install-app-patch",
+        action="store_true",
+        help="Patch Codex Desktop's app.asar so startup rebuilds missing sidebar projects from local threads.",
+    )
+    parser.add_argument(
+        "--uninstall-app-patch",
+        action="store_true",
+        help="Restore Codex Desktop app.asar from the backup made by --install-app-patch.",
+    )
+    parser.add_argument(
+        "--codex-app-asar",
+        default=None,
+        help="Path to Codex Desktop app.asar for --install-app-patch/--uninstall-app-patch.",
+    )
     return parser
 
 
@@ -129,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         return install_auto_fix(args)
     if args.uninstall_auto_fix:
         return uninstall_auto_fix()
+    if args.install_app_patch or args.uninstall_app_patch:
+        return handle_app_patch(args)
 
     plan = build_repair_plan(
         RepairOptions(
@@ -169,8 +190,37 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     print(f"Updated {plan.global_state_path}")
+    print(f"Mirrored {plan.global_state_shadow_path}")
     print(f"Backup: {backup_path}")
     print("Reopen Codex Desktop to reload the sidebar.")
+    return 0
+
+
+def handle_app_patch(args: argparse.Namespace) -> int:
+    asar_path = Path(args.codex_app_asar).expanduser() if args.codex_app_asar else default_app_asar_path()
+    if asar_path is None:
+        print("Could not find Codex Desktop app.asar automatically. Pass --codex-app-asar.")
+        return 1
+    codex_home = Path(args.codex_home).expanduser()
+    if args.uninstall_app_patch:
+        restore_result = uninstall_app_patch(asar_path, codex_home)
+        if not restore_result.was_patched:
+            print(f"Codex app patch is not installed: {restore_result.asar_path}")
+            return 0
+        print(f"Restored Codex app.asar: {restore_result.asar_path}")
+        print(f"Restored from backup: {restore_result.restored_from}")
+        print("Restart Codex Desktop to use the restored app bundle.")
+        return 0
+
+    install_result = install_app_patch(asar_path, codex_home)
+    if install_result.already_patched:
+        print(f"Codex app patch is already installed: {install_result.asar_path}")
+        return 0
+    print(f"Patched Codex app.asar: {install_result.asar_path}")
+    print(f"Patched bundle file: {install_result.main_file}")
+    print(f"Backup: {install_result.backup_path}")
+    print("Note: app patching modifies the app bundle; use --uninstall-app-patch if launch/signature checks fail.")
+    print("Restart Codex Desktop once. After restart, the sidebar roots are rebuilt at app startup without cron.")
     return 0
 
 
@@ -185,8 +235,10 @@ def print_plan(plan: RepairPlan, *, apply: bool) -> None:
     print(f"  sidebar roots: {len(plan.existing_roots)}")
     print(f"  project order: {len(plan.existing_order)}")
     print(f"  active roots:  {len(plan.active_roots)}")
+    print(f"  root hints:    {len(plan.existing_thread_workspace_root_hints)}")
     print()
     print("Discovered")
+    print(f"  thread rows kept: {len(plan.thread_records)}")
     print(f"  thread cwd candidates: {len(plan.thread_candidates)}")
     print(f"  config project candidates: {len(plan.config_candidates)}")
     print(f"  skipped projectless cwd: {len(plan.skipped_projectless)}")
@@ -213,3 +265,12 @@ def print_plan(plan: RepairPlan, *, apply: bool) -> None:
         print(f"Will add {len(plan.added_order)} paths to project order.")
     else:
         print("No missing project-order paths found.")
+
+    print()
+    if plan.added_thread_workspace_root_hints or plan.changed_thread_workspace_root_hints:
+        total = len(plan.added_thread_workspace_root_hints) + len(plan.changed_thread_workspace_root_hints)
+        print(f"Will repair {total} thread-to-root hints so chats stay under the right Projects group.")
+    else:
+        print("No missing thread-to-root hints found.")
+    if plan.shadow_state_needs_update:
+        print(f"Will mirror repaired state to Codex's shadow backup: {plan.global_state_shadow_path}")

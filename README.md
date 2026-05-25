@@ -9,8 +9,8 @@ state refresh.
 
 ## Status
 
-- macOS: implemented and verified by the maintainer.
-- Windows: implemented with Task Scheduler support, covered by CI smoke/unit tests, but not yet verified by the maintainer against a real Windows Codex Desktop install.
+- macOS: state repair and optional app startup patch are implemented and verified by the maintainer.
+- Windows: state repair, Task Scheduler support, and app patch plumbing are implemented with CI smoke/unit tests, but not yet verified by the maintainer against a real Windows Codex Desktop install.
 - Linux: manual dry-run/apply should work if Codex uses the same `~/.codex` layout; auto-fix installer is not implemented.
 
 This is an unofficial third-party utility and is not affiliated with OpenAI.
@@ -26,18 +26,28 @@ This tool:
 - reads Codex's local `state_*.sqlite` thread database
 - finds real project folders from historical thread `cwd` values
 - merges missing folders into `.codex-global-state.json`
+- mirrors the repaired state into Codex's `.codex-global-state.json.bak`
+- repairs `thread-workspace-root-hints` so recovered chats stay grouped under the right project root
 - preserves existing sidebar order by default
 - skips noisy projectless/generated threads by default
 - skips the home directory by default to avoid fake mega-projects
 - creates a timestamped backup before every write
 - optionally installs a platform-native self-healing task
+- optionally installs a no-cron app startup patch for the case where Codex rewrites the state back on launch
 
-This tool does not:
+The normal state repair does not:
 
 - patch `Codex.app`, `app.asar`, or application bundles
 - bypass app signatures or auto-updates
 - upload data or require network access at runtime
 - print or inspect thread contents
+
+The optional `--install-app-patch` mode does patch Codex Desktop's `app.asar`.
+It makes Codex rebuild missing sidebar roots from the same local thread database
+when the app starts. It is reversible and backs up `app.asar`, but app updates
+can overwrite it. On macOS, modifying `app.asar` invalidates the original code
+signature; machines without quarantine normally still launch it, and
+`--uninstall-app-patch` restores the signed backup if needed.
 
 ## Repo structure
 
@@ -48,6 +58,8 @@ codex_sidebar_project_repair/
   cli.py              # argument parsing, output, UX
   core.py             # shared repair algorithm, platform-neutral
   process.py          # Codex-running detection
+  asar_archive.py     # minimal ASAR read/rewrite helper for app patching
+  app_patch.py        # optional no-cron Codex app startup patch
   auto_fix.py         # shared auto-fix dispatch and command building
   macos_auto_fix.py   # macOS LaunchAgent install/uninstall
   windows_auto_fix.py # Windows Task Scheduler install/uninstall
@@ -75,6 +87,24 @@ python3 -m codex_sidebar_project_repair --apply
 ```
 
 Reopen Codex Desktop. Missing local projects should be back in the sidebar.
+
+If Codex rewrites the sidebar back to only a few projects after restart, use the
+no-cron startup patch instead of a repeating repair loop:
+
+```bash
+python3 -m codex_sidebar_project_repair --install-app-patch
+python3 -m codex_sidebar_project_repair --apply --allow-running
+```
+
+Then restart Codex Desktop once. The patch backs up `app.asar` under
+`~/.codex/app-patch-backups/` and makes Codex rebuild missing project roots from
+local thread history during app startup.
+
+Undo the app patch:
+
+```bash
+python3 -m codex_sidebar_project_repair --uninstall-app-patch
+```
 
 Optional: install self-healing mode:
 
@@ -148,6 +178,18 @@ Important: Windows support is engineered and CI-smoke-tested, but it has not yet
 been verified by the maintainer on a real Windows Codex Desktop install. Please
 run dry-run first and open an issue with the output if anything looks off.
 
+The optional app patch is also implemented on Windows when `app.asar` can be
+found automatically or passed explicitly:
+
+```powershell
+py -m codex_sidebar_project_repair --install-app-patch
+# or:
+py -m codex_sidebar_project_repair --install-app-patch --codex-app-asar "C:\Path\To\Codex\resources\app.asar"
+```
+
+Windows app patching is not maintainer-verified yet. Always keep the backup and
+test with a dry run before sharing output from a Windows machine.
+
 ## Install as a command
 
 You can also install directly from GitHub:
@@ -183,8 +225,10 @@ Current state
   sidebar roots: 4
   project order: 4
   active roots:  1
+  root hints:    7
 
 Discovered
+  thread rows kept: 77
   thread cwd candidates: 10
   config project candidates: 0
   skipped projectless cwd: 7
@@ -195,6 +239,9 @@ Will add to sidebar roots
   /Users/you/my-project  source=threads active=2 total=2 last=2026-05-21 13:07:18
 
 Will add 1 paths to project order.
+
+Will repair 12 thread-to-root hints so chats stay under the right Projects group.
+Will mirror repaired state to Codex's shadow backup: /Users/you/.codex/.codex-global-state.json.bak
 
 Dry-run only. Re-run with --apply after quitting Codex Desktop to write changes.
 ```
@@ -225,6 +272,12 @@ python3 -m codex_sidebar_project_repair --install-auto-fix
 
 # Uninstall platform-native self-healing.
 python3 -m codex_sidebar_project_repair --uninstall-auto-fix
+
+# Install the no-cron app startup patch when Codex keeps rewriting the state.
+python3 -m codex_sidebar_project_repair --install-app-patch
+
+# Restore app.asar from the backup made by --install-app-patch.
+python3 -m codex_sidebar_project_repair --uninstall-app-patch
 ```
 
 ## Options
@@ -248,6 +301,9 @@ python3 -m codex_sidebar_project_repair --uninstall-auto-fix
 | `--install-auto-fix` | Install macOS LaunchAgent or Windows scheduled tasks. |
 | `--uninstall-auto-fix` | Remove the platform-native self-healing task. |
 | `--auto-fix-interval SECONDS` | Change the self-healing check interval. Default is 300 seconds. |
+| `--install-app-patch` | Patch Codex Desktop startup to rebuild missing roots from local thread history. No cron required. |
+| `--uninstall-app-patch` | Restore Codex Desktop `app.asar` from this tool's backup. |
+| `--codex-app-asar PATH` | Use a specific `app.asar` path for app patch install/uninstall. |
 
 ## Safety and recovery
 
@@ -255,6 +311,7 @@ Every apply creates a backup named like:
 
 ```text
 .codex-global-state.json.bak-YYYYMMDD-HHMMSS
+.codex-global-state.json.bak.bak-YYYYMMDD-HHMMSS  # if Codex's shadow backup existed
 ```
 
 To undo a write, quit Codex Desktop and restore the backup:
@@ -269,25 +326,45 @@ Windows PowerShell equivalent:
 Copy-Item "$env:USERPROFILE\.codex\.codex-global-state.json.bak-YYYYMMDD-HHMMSS" "$env:USERPROFILE\.codex\.codex-global-state.json"
 ```
 
+Also restore the shadow backup if needed:
+
+```bash
+cp ~/.codex/.codex-global-state.json ~/.codex/.codex-global-state.json.bak
+```
+
 Then reopen Codex Desktop.
+
+The optional app patch creates a separate `app.asar` backup under:
+
+```text
+~/.codex/app-patch-backups/
+```
+
+Use `--uninstall-app-patch` to restore it.
 
 ## AI agent instructions
 
 If an AI coding agent is using this repo, follow this sequence:
 
-1. Never patch Codex Desktop application files.
+1. Start with normal state repair; do not patch Codex Desktop application files unless Codex rewrites the repaired state after restart or the user explicitly asks for the no-cron patch.
 2. Run `python -m codex_sidebar_project_repair` first and inspect the dry-run.
 3. Tell the user exactly which paths would be added.
 4. Ask the user to quit Codex Desktop before applying.
 5. Run `python -m codex_sidebar_project_repair --apply` only after dry-run looks correct.
-6. Use `--install-auto-fix` only when the user wants ongoing self-healing.
-7. Mention that macOS is verified and Windows is implemented but not maintainer-verified.
+6. Use `--install-app-patch` only when the user wants the no-cron startup repair and accepts app bundle patching.
+7. Use `--install-auto-fix` only when the user wants ongoing self-healing.
+8. Mention that macOS is verified and Windows is implemented but not maintainer-verified.
 
-## Why not patch Codex.app directly?
+## Why not patch Codex.app first?
 
 Patching the app bundle can break code signing and can be overwritten by app
 updates. Repairing local state is safer, smaller, reversible, and easier for
 friends or teammates to reuse.
+
+Use `--install-app-patch` only for the nastier bug where normal state repair is
+correct on disk but Codex rewrites it back during app startup. That patch is the
+best UX for this specific failure mode because it runs inside Codex startup and
+does not require a cron/LaunchAgent loop.
 
 ## Troubleshooting
 
