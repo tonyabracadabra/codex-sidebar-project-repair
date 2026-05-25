@@ -31,6 +31,7 @@ PROJECT_ORDER_KEY = "project-order"
 ACTIVE_ROOTS_KEY = "active-workspace-roots"
 PROJECTLESS_THREAD_IDS_KEY = "projectless-thread-ids"
 LAUNCH_AGENT_LABEL = "com.local.codex-sidebar-project-repair"
+VERSION = "0.1.0"
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Restore Codex Desktop sidebar Projects from local thread history.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {VERSION}",
     )
     parser.add_argument(
         "--codex-home",
